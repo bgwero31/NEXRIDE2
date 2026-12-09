@@ -21,7 +21,7 @@ export default function NexrideBrand({
   }, [avatarUrl]);
 
   const hasAvatar = Boolean(avatarUrl) && !imageError;
-  const logoSrc = hasAvatar ? avatarUrl : "/nexride-mark.webp";
+  const logoSrc = hasAvatar ? avatarUrl : "/rides/nexride-mark.webp";
 
   const classes = [
     "nx-brand",
@@ -53,7 +53,7 @@ export default function NexrideBrand({
 
   if (asLink) {
     return (
-      <a href={href} className={classes} aria-label="NEXRIDE home">
+      <a href={href && href.startsWith("/") && !href.startsWith("//") ? "/rides" + href : href} className={classes} aria-label="NEXRIDE home">
         {inner}
       </a>
     );

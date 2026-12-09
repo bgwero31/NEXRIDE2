@@ -21,7 +21,7 @@ export default function NexrideSplash() {
   if (isDone) return null;
   return (
     <div className="nx-splash-overlay nx-branded-splash" aria-hidden="true">
-      <img src="/nexride-wordmark.webp" alt="" width="1200" height="600" fetchPriority="high" />
+      <img src="/rides/nexride-wordmark.webp" alt="" width="1200" height="600" fetchPriority="high" />
     </div>
   );
 }

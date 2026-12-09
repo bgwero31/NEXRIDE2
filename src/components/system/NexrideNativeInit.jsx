@@ -51,7 +51,7 @@ export default function NexrideNativeInit() {
     const openRidePage = ({ notification }) => {
       const path = notification?.additionalData?.path;
       if (["/rider", "/driver", "/school/parent", "/school/driver"].includes(path)) {
-        window.location.assign(path);
+        window.location.assign('/rides' + path);
       }
     };
     let listening = true;

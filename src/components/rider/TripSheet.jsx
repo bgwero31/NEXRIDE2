@@ -271,7 +271,7 @@ export default function TripSheet({
             </PremiumButton>
             <a
               className="nx-btn nx-btn-primary"
-              href={`/trip/${tripData.tripId || tripData.id}/navigate`}
+              href={`/rides/trip/${tripData.tripId || tripData.id}/navigate`}
             >
               NEXRIDE nav
             </a>

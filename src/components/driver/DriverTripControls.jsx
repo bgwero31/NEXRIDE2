@@ -484,7 +484,7 @@ export default function DriverTripControls({
 
       {/* Primary trip actions */}
       <div className="nx-button-grid two">
-        <a className="nx-btn" href={`/trip/${tripId}/navigate`}>
+        <a className="nx-btn" href={`/rides/trip/${tripId}/navigate`}>
           NEXRIDE nav
         </a>
 

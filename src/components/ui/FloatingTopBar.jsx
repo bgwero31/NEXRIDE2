@@ -247,8 +247,8 @@ export default function FloatingTopBar({
         {/* Header: avatar + name + role badge */}
         <div className="nx-drawer-profile">
           <div className="nx-drawer-avatar">
-            <img src={avatarUrl || "/nexride-mark.webp"} alt="" onError={(event) => {
-              if (avatarUrl && !event.currentTarget.src.endsWith("/nexride-mark.webp")) event.currentTarget.src = "/nexride-mark.webp";
+            <img src={avatarUrl || "/rides/nexride-mark.webp"} alt="" onError={(event) => {
+              if (avatarUrl && !event.currentTarget.src.endsWith("/rides/nexride-mark.webp")) event.currentTarget.src = "/rides/nexride-mark.webp";
             }} />
           </div>
           <div className="nx-drawer-identity">
@@ -298,6 +298,7 @@ export default function FloatingTopBar({
 
         {/* Footer */}
         <div className="nx-drawer-footer">
+          <a href="/" className="nx-drawer-mode">← Back to SENDIT</a>
           <Link
             href={modeHref}
             className="nx-drawer-mode"
