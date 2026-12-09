@@ -2,6 +2,8 @@
 
 "use client";
 
+
+import { logoutZone } from "../../lib/senditSession";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -243,7 +245,7 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await logoutZone();
       router.push("/login");
     } catch (err) {
       console.error(err);

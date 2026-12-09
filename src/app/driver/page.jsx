@@ -2,6 +2,8 @@
 
 "use client";
 
+
+import { logoutZone } from "../../lib/senditSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -765,7 +767,7 @@ export default function DriverPage() {
       // Clear session markers so next driver doesn't inherit them
       viewedIdsRef.current = new Set();
       lastActiveTripIdRef.current = "";
-      await signOut(auth);
+      await logoutZone();
       router.push("/login");
     } catch (err) {
       console.error("[DriverPage] logout failed:", err);

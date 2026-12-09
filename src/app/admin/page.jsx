@@ -1,5 +1,7 @@
 "use client";
 
+
+import { logoutZone } from "../../lib/senditSession";
 import { useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -143,7 +145,7 @@ export default function AdminPage() {
         {tabs.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => navigate(id)}>
           {label}{counts[id] !== undefined && <span>{counts[id]}</span>}
         </button>)}
-        <button type="button" onClick={() => signOut(auth).catch(() => setError("Sign-out failed."))}>Sign out</button>
+        <button type="button" onClick={() => logoutZone().catch(() => setError("Sign-out failed."))}>Sign out</button>
       </nav>}
 
       <main className={styles.main}>
@@ -160,7 +162,7 @@ export default function AdminPage() {
         {error && <p className={styles.error} role="alert">{error}</p>}
         {account === undefined || (account && !loaded) ? <p role="status">Loading dashboard…</p> : null}
         {account === null && <a href="/rides/login" className={styles.primary}>Sign in</a>}
-        {account && accessError && <button type="button" onClick={() => signOut(auth).catch(() => setError("Sign-out failed."))}>Switch account</button>}
+        {account && accessError && <button type="button" onClick={() => logoutZone().catch(() => setError("Sign-out failed."))}>Switch account</button>}
         {available && <>
           {tab === "overview" ? <>
             <div className={styles.metrics}>

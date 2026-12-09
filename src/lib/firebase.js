@@ -17,7 +17,7 @@ const firebaseConfig = {
   databaseURL: "https://nexride2-default-rtdb.firebaseio.com",
 };
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const app = getApps().find(a => a.name === "nexride-zone") || initializeApp(firebaseConfig, "nexride-zone");
 
 export const auth = getAuth(app);
 export const db = getDatabase(app);

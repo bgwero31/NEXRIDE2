@@ -2,6 +2,8 @@
 
 "use client";
 
+
+import { logoutZone } from "../../lib/senditSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
@@ -752,7 +754,7 @@ export default function RiderPage() {
     try {
       // Clear rider session keys so next user on this device starts clean
       clearRiderSessionStorage();
-      await signOut(auth);
+      await logoutZone();
       router.push("/login");
     } catch (err) {
       console.error("[RiderPage] logout failed:", err);

@@ -3,6 +3,7 @@ import "./nexride-design.css";
 import "./ride-workspace.css";
 import NexrideNativeInit from "@/components/system/NexrideNativeInit";
 import NexrideSplash from "@/components/system/NexrideSplash";
+import SenditSessionGate from "@/components/system/SenditSessionGate";
 
 export const metadata = {
   title: "NEXRIDE — Where Every Ride Feels Right",
@@ -17,12 +18,11 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <NexrideNativeInit />
-        
-        {/* The Splash Screen renders here */}
-        <NexrideSplash /> 
-
-        {children}
+        <SenditSessionGate>
+          <NexrideNativeInit />
+          <NexrideSplash />
+          {children}
+        </SenditSessionGate>
       </body>
     </html>
   );
