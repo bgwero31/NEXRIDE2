@@ -5,7 +5,7 @@ export default function SafetyPage() {
   return (
     <MobileShell>
       <div className="nx-profile-page">
-        <a className="nx-icon-btn" href="/rider" aria-label="Back">←</a>
+        <a className="nx-icon-btn" href="/rides/rider" aria-label="Back">←</a>
         <div style={{ height: 18 }} />
         <ActionCard style={{ padding: 20 }}>
           <div className="nx-eyebrow">NEXRIDE safety</div>
@@ -18,7 +18,7 @@ export default function SafetyPage() {
             <div className="nx-page-link-card"><span>✓ Use support if something feels wrong</span></div>
           </div>
         </ActionCard>
-        <a className="nx-btn nx-btn-primary" style={{ marginTop: 14 }} href="/rider">I understand</a>
+        <a className="nx-btn nx-btn-primary" style={{ marginTop: 14 }} href="/rides/rider">I understand</a>
         <div className="nx-footer-brand">@NEXRIDE</div>
       </div>
     </MobileShell>

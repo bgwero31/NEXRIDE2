@@ -114,8 +114,8 @@ export default function ProfilePage() {
         <div style={{ height: 104 }} />
 
         <ActionCard className="nx-profile-hero">
-          <div className="nx-profile-avatar-large"><img src={photoUrl || "/nexride-mark.webp"} alt="" onError={(event) => {
-              if (photoUrl && !event.currentTarget.src.endsWith("/nexride-mark.webp")) event.currentTarget.src = "/nexride-mark.webp";
+          <div className="nx-profile-avatar-large"><img src={photoUrl || "/rides/nexride-mark.webp"} alt="" onError={(event) => {
+              if (photoUrl && !event.currentTarget.src.endsWith("/rides/nexride-mark.webp")) event.currentTarget.src = "/rides/nexride-mark.webp";
             }} /></div>
           <div style={{ minWidth: 0 }}>
             <div className="nx-eyebrow">Profile</div>
@@ -131,9 +131,9 @@ export default function ProfilePage() {
         </div>
 
         <div className="nx-grid" style={{ marginTop: 14 }}>
-          <a href="/settings" className="nx-page-link-card"><span>⚙ Settings</span><strong>›</strong></a>
-          <a href="/safety" className="nx-page-link-card"><span>🛡 Safety center</span><strong>›</strong></a>
-          <a href="/support" className="nx-page-link-card"><span>💬 Support</span><strong>›</strong></a>
+          <a href="/rides/settings" className="nx-page-link-card"><span>⚙ Settings</span><strong>›</strong></a>
+          <a href="/rides/safety" className="nx-page-link-card"><span>🛡 Safety center</span><strong>›</strong></a>
+          <a href="/rides/support" className="nx-page-link-card"><span>💬 Support</span><strong>›</strong></a>
         </div>
 
         <section id="history" style={{ marginTop: 18 }}>

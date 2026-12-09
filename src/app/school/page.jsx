@@ -10,9 +10,9 @@ import MobileShell from "../../components/ui/MobileShell";
 import PremiumButton from "../../components/ui/PremiumButton";
 
 const modes = [
-  { href: "/school/parent", icon: "👨‍👩‍👧", title: "Parent tracking", copy: "Track your child’s school kombi live, pickup and drop-off alerts." },
-  { href: "/school/driver", icon: "🚐", title: "School driver", copy: "Start morning/afternoon routes, share live GPS and mark kids boarded." },
-  { href: "/school/admin", icon: "🏫", title: "School admin", copy: "Register schools, kombies, drivers, kids, routes and monthly subscriptions." },
+  { href: "/rides/school/parent", icon: "👨‍👩‍👧", title: "Parent tracking", copy: "Track your child’s school kombi live, pickup and drop-off alerts." },
+  { href: "/rides/school/driver", icon: "🚐", title: "School driver", copy: "Start morning/afternoon routes, share live GPS and mark kids boarded." },
+  { href: "/rides/school/admin", icon: "🏫", title: "School admin", copy: "Register schools, kombies, drivers, kids, routes and monthly subscriptions." },
 ];
 
 export default function SchoolHomePage() {
@@ -60,8 +60,8 @@ export default function SchoolHomePage() {
           <h1>Safety for your child. Peace of mind for parents.</h1>
           <p>Register a school or kombi business, add drivers, children and fixed routes, then track school transport live with monthly subscriptions.</p>
           <div className="nx-school-hero-actions">
-            <a className="nx-btn nx-btn-primary" href="/school/admin">Register school</a>
-            <a className="nx-btn nx-btn-secondary" href="/school/parent">Track child</a>
+            <a className="nx-btn nx-btn-primary" href="/rides/school/admin">Register school</a>
+            <a className="nx-btn nx-btn-secondary" href="/rides/school/parent">Track child</a>
           </div>
         </section>
 
@@ -101,7 +101,7 @@ export default function SchoolHomePage() {
             <span className="nx-status-pill">{schools.length}</span>
           </div>
           {schools.length ? schools.slice(0, 8).map((school) => (
-            <a className="nx-school-list-item" href={`/school/admin?schoolId=${school.id}`} key={school.id}>
+            <a className="nx-school-list-item" href={`/rides/school/admin?schoolId=${school.id}`} key={school.id}>
               <span className="nx-school-badge">🏫</span>
               <div><strong>{school.name}</strong><small>{school.city} • {school.status || "active"}{school.id === activeSchoolId ? " • selected" : ""}</small></div>
               <span>›</span>

@@ -43,7 +43,7 @@ export default function NotificationsPage() {
   return (
     <MobileShell decorators={false}>
       <div className="nx-profile-page">
-        <a className="nx-icon-btn" href="/rider" aria-label="Back to rider">←</a>
+        <a className="nx-icon-btn" href="/rides/rider" aria-label="Back to rider">←</a>
         <ActionCard className="nx-stack" style={{ padding: 20, marginTop: 16 }}>
           <h1 className="nx-auth-title">Ride alerts</h1>
           <p className="nx-auth-copy" role="status">{status}</p>

@@ -11,7 +11,7 @@ export default function HelpPage() {
   return (
     <MobileShell>
       <div className="nx-profile-page">
-        <a className="nx-icon-btn" href="/rider" aria-label="Back">←</a>
+        <a className="nx-icon-btn" href="/rides/rider" aria-label="Back">←</a>
         <div style={{ height: 18 }} />
         <ActionCard style={{ padding: 20 }}>
           <div className="nx-eyebrow">Help center</div>

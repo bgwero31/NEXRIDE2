@@ -273,12 +273,12 @@ export default function SettingsPage() {
         </div>
 
         <div className="nx-tab-grid" style={{ marginBottom: 14 }}>
-          <a href={dashboardHref} className="nx-tab-card">
+          <a href={"/rides" + dashboardHref} className="nx-tab-card">
             <span className="nx-kbd">↩</span>
             <div style={{ fontWeight: 1000, marginTop: 10 }}>Back to app</div>
             <div className="nx-soft-text" style={{ fontSize: 12 }}>Open your dashboard</div>
           </a>
-          <a href="/rider" className="nx-tab-card">
+          <a href="/rides/rider" className="nx-tab-card">
             <span className="nx-kbd">🚘</span>
             <div style={{ fontWeight: 1000, marginTop: 10 }}>Rider view</div>
             <div className="nx-soft-text" style={{ fontSize: 12 }}>Request a ride</div>

@@ -160,7 +160,7 @@ select option { background: #071421; color: #fff; }
 }
 .nx-topbar::after {
   content: ""; position: absolute; right: 74px; top: -22px; width: 112px; height: 112px;
-  background: url('/nexride-logo.svg') center/contain no-repeat; opacity: .13; filter: drop-shadow(0 0 26px rgba(0,102,255,.55)); pointer-events: none;
+  background: url('/rides/nexride-mark.webp') center/contain no-repeat; opacity: .13; filter: drop-shadow(0 0 26px rgba(0,102,255,.55)); pointer-events: none;
 }
 .nx-topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .nx-topbar-brand { min-width: 0; }
@@ -550,7 +550,7 @@ select option { background: #071421; color: #fff; }
   overflow: hidden; transition: opacity 0.6s ease, visibility 0.6s ease;
   
   /* ADD YOUR BACKGROUND IMAGE HERE */
-  background-image: url('/nexridebackground4.jpg');
+  background-image: url('/rides/nexridebackground4.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -599,7 +599,7 @@ select option { background: #071421; color: #fff; }
 .nx-login-bg {
   position: absolute;
   inset: 0;
-  background-image: url('/nexridebackground.png') !important; 
+  background-image: url('/rides/nexridebackground.png') !important; 
   background-size: cover !important;
   background-position: center 15% !important; /* Shows the car perfectly */
   background-repeat: no-repeat !important;

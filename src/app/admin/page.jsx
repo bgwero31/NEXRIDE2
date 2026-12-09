@@ -45,7 +45,7 @@ export default function AdminPage() {
       running = true;
       try {
         const token = await account.getIdToken();
-        const response = await fetch("/api/admin", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+        const response = await fetch("/rides/api/admin", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
         const result = await response.json();
         if (disposed) return;
         if (!response.ok) {
@@ -104,7 +104,7 @@ export default function AdminPage() {
     setError("");
     try {
       const token = await account.getIdToken();
-      const response = await fetch("/api/admin", {
+      const response = await fetch("/rides/api/admin", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify(confirm.request),
@@ -133,7 +133,7 @@ export default function AdminPage() {
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <a href="/admin" className={styles.brand}><img className={styles.mark} src="/nexride-mark.webp" alt="" width="36" height="36" /><span>NEXRIDE<small>Operations</small></span></a>
+        <a href="/rides/admin" className={styles.brand}><img className={styles.mark} src="/rides/nexride-mark.webp" alt="" width="36" height="36" /><span>NEXRIDE<small>Operations</small></span></a>
         {available && <button type="button" className={styles.menuToggle} aria-label="Toggle navigation" aria-expanded={menu} aria-controls="ops-navigation" onClick={() => setMenu(!menu)}>
           <span aria-hidden="true">{menu ? "×" : "☰"}</span>{attention > 0 && <b>{attention}</b>}
         </button>}
@@ -159,7 +159,7 @@ export default function AdminPage() {
 
         {error && <p className={styles.error} role="alert">{error}</p>}
         {account === undefined || (account && !loaded) ? <p role="status">Loading dashboard…</p> : null}
-        {account === null && <a href="/login" className={styles.primary}>Sign in</a>}
+        {account === null && <a href="/rides/login" className={styles.primary}>Sign in</a>}
         {account && accessError && <button type="button" onClick={() => signOut(auth).catch(() => setError("Sign-out failed."))}>Switch account</button>}
         {available && <>
           {tab === "overview" ? <>

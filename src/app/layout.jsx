@@ -6,8 +6,8 @@ import NexrideSplash from "@/components/system/NexrideSplash";
 
 export const metadata = {
   title: "NEXRIDE — Where Every Ride Feels Right",
-  icons: { icon: "/nexride-mark.webp" },
-  manifest: "/manifest.webmanifest",
+  icons: { icon: "/rides/nexride-mark.webp" },
+  // SENDIT owns the manifest and standalone PWA scope.
   description: "Request. Negotiate. Ride. Track school transport.",
 };
 

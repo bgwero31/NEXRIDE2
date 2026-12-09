@@ -100,7 +100,7 @@ export default function SchoolParentPage() {
           {visibleStudents.map((kid) => <button key={kid.id} className={kid.id === selectedStudent?.id ? "active" : ""} onClick={() => setSelectedStudentId(kid.id)}>{kid.childName}</button>)}
         </div>
         {selectedStudent ? <div className="nx-card-pro nx-school-live-card"><div className="nx-color-dot" style={{ background: vehicle?.color || "#0066ff" }} /><div><strong>{selectedStudent.childName}</strong><small>{school?.name} • {selectedStudent.pickupPoint || "Pickup point"}</small><small>{vehicle?.name || "No kombi"} • {vehicle?.plate || "No plate"} • {vehicle?.colorName || "NEX blue"}</small></div></div> : <p className="nx-alert-error">No child found. Ask the school admin to add your child and parent phone.</p>}
-        <div className="nx-button-grid two"><a className="nx-btn nx-btn-secondary" href="/school">School home</a><PremiumButton type="button" onClick={notifyParentTest}>Test alert</PremiumButton></div>
+        <div className="nx-button-grid two"><a className="nx-btn nx-btn-secondary" href="/rides/school">School home</a><PremiumButton type="button" onClick={notifyParentTest}>Test alert</PremiumButton></div>
       </main>
     </div>
   );

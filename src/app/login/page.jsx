@@ -55,13 +55,13 @@ export default function LoginPage() {
   return (
     <main className="nx-login-container">
       <div className="nx-login-brand-hero" aria-hidden="true">
-        <img src="/nexride-wordmark.webp" alt="" width="1200" height="600" />
+        <img src="/rides/nexride-wordmark.webp" alt="" width="1200" height="600" />
       </div>
 
       {/* GLASS LOGIN SHEET */}
       <section className={`nx-login-sheet ${mounted ? "mounted" : ""}`}>
         <div className="nx-login-brand-mini">
-          <img src="/nexride-mark.webp" alt="" className="nx-mini-logo" />
+          <img src="/rides/nexride-mark.webp" alt="" className="nx-mini-logo" />
           <h1 className="nx-mini-title">NEXRIDE</h1>
         </div>
 
