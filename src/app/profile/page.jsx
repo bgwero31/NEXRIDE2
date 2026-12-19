@@ -5,7 +5,7 @@ import { logoutZone } from "../../lib/senditSession";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { get, onValue, ref } from "firebase/database";
+import { equalTo, get, onValue, orderByChild, query, ref } from "firebase/database";
 import { auth, db } from "../../lib/firebase";
 import MobileShell from "../../components/ui/MobileShell";
 import FloatingTopBar from "../../components/ui/FloatingTopBar";
@@ -71,16 +71,31 @@ export default function ProfilePage() {
   }, [router]);
 
   useEffect(() => {
+    setCompletedTrips([]);
     if (!user) return;
-    const unsub = onValue(ref(db, "completedTrips"), (snap) => {
-      const data = snap.val() || {};
-      const list = Object.entries(data)
+    const records = { riderId: {}, driverId: {} };
+    let isCurrent = true;
+    const refresh = () => {
+      if (!isCurrent) return;
+      const list = Object.entries({ ...records.riderId, ...records.driverId })
         .map(([id, value]) => ({ id, ...value }))
-        .filter((trip) => trip.riderId === user.uid || trip.driverId === user.uid)
         .sort((a, b) => Number(b.completedAt || b.updatedAt || 0) - Number(a.completedAt || a.updatedAt || 0));
       setCompletedTrips(list);
-    });
-    return () => unsub();
+    };
+    const unsubscribers = ["riderId", "driverId"].map((field) =>
+      onValue(query(ref(db, "completedTrips"), orderByChild(field), equalTo(user.uid)), (snap) => {
+        records[field] = snap.val() || {};
+        refresh();
+      }, (error) => {
+        records[field] = {};
+        refresh();
+        console.error("[Profile] Unable to read own trip history:", error?.code);
+      })
+    );
+    return () => {
+      isCurrent = false;
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
+    };
   }, [user]);
 
   const totals = useMemo(() => {
