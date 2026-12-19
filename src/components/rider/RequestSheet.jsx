@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { push, ref, set, update } from "firebase/database";
+import { REQUEST_TTL_MS } from "../../lib/rideRequestState.mjs";
 import { db } from "../../lib/firebase";
 import {
   getGoogleRouteDetails,
@@ -303,7 +304,7 @@ export default function RequestSheet({
 
       setCity(requestCity);
       saveDetectedCityLocal(requestCity);
-      saveDetectedCity({ db, ref, update, uid: user.uid, cityKey: requestCity }).catch(() => {});
+      await saveDetectedCity({ db, ref, update, uid: user.uid, cityKey: requestCity });
 
       const requestRef = push(ref(db, `rideRequests/${requestCity}`));
       const now = Date.now();
@@ -326,7 +327,7 @@ export default function RequestSheet({
         offerPrice: priceNumber, people: peopleNumber,
         notes: notes.trim(), preferredPayment, rideMode,
         status: "open", viewCount: 0, offersCount: 0,
-        createdAt: now, updatedAt: now,
+        createdAt: now, updatedAt: now, expiresAt: now + REQUEST_TTL_MS,
       };
 
       await set(requestRef, payload);

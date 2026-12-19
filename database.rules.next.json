@@ -1,0 +1,142 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.exists() ? (newData.child('role').val() === 'rider' || newData.child('role').val() === 'driver') : newData.child('role').val() === data.child('role').val())"
+      }
+    },
+    "profiles": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.exists() ? (newData.child('role').val() === 'rider' || newData.child('role').val() === 'driver') : newData.child('role').val() === data.child('role').val()) && (data.exists() ? newData.child('verificationStatus').val() === data.child('verificationStatus').val() : (!newData.child('verificationStatus').exists() || newData.child('verificationStatus').val() === 'pending'))"
+      }
+    },
+    "appSettings": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "driverVerification": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.child('driverId').val() === auth.uid && newData.child('verificationStatus').val() === 'pending' && !newData.child('reviewedAt').exists() && (!newData.child('reviewedBy').exists() || newData.child('reviewedBy').val() === '')"
+      }
+    },
+    "driversOnline": {
+      "$city": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).exists()",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('profiles').child(auth.uid).child('role').val() === 'driver' && (!newData.hasChild('driverId') || newData.child('driverId').val() === auth.uid)"
+        }
+      }
+    },
+    "rideRequests": {
+      "$city": {
+        ".read": "auth != null && root.child('profiles').child(auth.uid).child('role').val() === 'driver'",
+        "$requestId": {
+          ".read": "auth != null && (!data.exists() || data.child('riderId').val() === auth.uid || data.child('matchedDriverId').val() === auth.uid)",
+          ".write": "auth != null && ((!data.exists() && newData.exists() && root.child('profiles').child(auth.uid).child('role').val() === 'rider' && newData.child('riderId').val() === auth.uid && newData.child('id').val() === $requestId && newData.child('city').val() === $city && newData.child('status').val() === 'open' && !newData.child('matchedDriverId').exists() && !newData.child('matchedTripId').exists() && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() > now - 900000 && (!newData.child('expiresAt').exists() || (newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() > now))) || (data.child('riderId').val() === auth.uid && ((!newData.exists() && (data.child('status').val() === 'open' || (data.child('status').val() === 'matched' && data.child('matchedTripId').val() != null && (root.child('completedTrips').child(data.child('matchedTripId').val()).exists() || root.child('cancelledTrips').child(data.child('matchedTripId').val()).exists())))) || (newData.exists() && newData.child('id').val() === data.child('id').val() && newData.child('city').val() === data.child('city').val() && newData.child('riderId').val() === data.child('riderId').val() && newData.child('riderName').val() === data.child('riderName').val() && newData.child('riderPhone').val() === data.child('riderPhone').val() && newData.child('riderPhotoUrl').val() === data.child('riderPhotoUrl').val() && newData.child('pickupName').val() === data.child('pickupName').val() && newData.child('pickupLat').val() === data.child('pickupLat').val() && newData.child('pickupLng').val() === data.child('pickupLng').val() && newData.child('dropoffName').val() === data.child('dropoffName').val() && newData.child('dropoffLat').val() === data.child('dropoffLat').val() && newData.child('dropoffLng').val() === data.child('dropoffLng').val() && newData.child('distanceText').val() === data.child('distanceText').val() && newData.child('distanceMeters').val() === data.child('distanceMeters').val() && newData.child('durationText').val() === data.child('durationText').val() && newData.child('durationSeconds').val() === data.child('durationSeconds').val() && newData.child('routeSource').val() === data.child('routeSource').val() && newData.child('mapsUrl').val() === data.child('mapsUrl').val() && newData.child('people').val() === data.child('people').val() && newData.child('notes').val() === data.child('notes').val() && newData.child('preferredPayment').val() === data.child('preferredPayment').val() && newData.child('rideMode').val() === data.child('rideMode').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val() && ((data.child('status').val() === 'open' && !data.child('matchedDriverId').exists() && !data.child('matchedTripId').exists() && data.child('createdAt').isNumber() && data.child('createdAt').val() <= now + 60000 && data.child('createdAt').val() > now - 900000 && (!data.child('expiresAt').exists() || (data.child('expiresAt').isNumber() && data.child('expiresAt').val() > now)) && newData.child('status').val() === 'open' && !newData.child('matchedDriverId').exists() && !newData.child('matchedTripId').exists()) || (data.child('status').val() === 'open' && (newData.child('status').val() === 'cancelled' || newData.child('status').val() === 'expired') && !newData.child('matchedDriverId').exists() && !newData.child('matchedTripId').exists()) || (data.child('status').val() === 'open' && !data.child('matchedDriverId').exists() && !data.child('matchedTripId').exists() && data.child('createdAt').isNumber() && data.child('createdAt').val() <= now + 60000 && data.child('createdAt').val() > now - 900000 && (!data.child('expiresAt').exists() || (data.child('expiresAt').isNumber() && data.child('expiresAt').val() > now)) && newData.child('status').val() === 'matched' && newData.child('matchedDriverId').isString() && newData.child('matchedTripId').isString() && newData.child('matchedOfferId').isString() && root.child('rideOffers').child($requestId).child(newData.child('matchedOfferId').val()).child('status').val() === 'pending' && root.child('rideOffers').child($requestId).child(newData.child('matchedOfferId').val()).child('driverId').val() === newData.child('matchedDriverId').val() && root.child('rideOffers').child($requestId).child(newData.child('matchedOfferId').val()).child('proposedPrice').val() === newData.child('agreedPrice').val() && newData.child('offerPrice').val() === data.child('offerPrice').val()) || (data.child('status').val() === 'matched' && newData.child('status').val() === 'open' && data.child('matchedTripId').val() != null && !root.child('activeTrips').child(data.child('matchedTripId').val()).exists() && !root.child('completedTrips').child(data.child('matchedTripId').val()).exists() && !root.child('cancelledTrips').child(data.child('matchedTripId').val()).exists() && !newData.child('matchedDriverId').exists() && !newData.child('matchedTripId').exists() && newData.child('offerPrice').val() === data.child('offerPrice').val()) || (data.child('status').val() === 'matched' && newData.child('status').val() === 'matched' && newData.child('matchedDriverId').val() === data.child('matchedDriverId').val() && newData.child('matchedTripId').val() === data.child('matchedTripId').val() && newData.child('matchedOfferId').val() === data.child('matchedOfferId').val() && newData.child('agreedPrice').val() === data.child('agreedPrice').val() && newData.child('matchedAt').val() === data.child('matchedAt').val() && newData.child('offerPrice').val() === data.child('offerPrice').val()))))) || (root.child('profiles').child(auth.uid).child('role').val() === 'driver' && data.exists() && ((data.child('matchedDriverId').val() === auth.uid && !newData.exists() && data.child('status').val() === 'matched' && data.child('matchedTripId').val() != null && (root.child('completedTrips').child(data.child('matchedTripId').val()).exists() || root.child('cancelledTrips').child(data.child('matchedTripId').val()).exists())) || (newData.exists() && newData.child('id').val() === data.child('id').val() && newData.child('city').val() === data.child('city').val() && newData.child('riderId').val() === data.child('riderId').val() && newData.child('riderName').val() === data.child('riderName').val() && newData.child('riderPhone').val() === data.child('riderPhone').val() && newData.child('riderPhotoUrl').val() === data.child('riderPhotoUrl').val() && newData.child('pickupName').val() === data.child('pickupName').val() && newData.child('pickupLat').val() === data.child('pickupLat').val() && newData.child('pickupLng').val() === data.child('pickupLng').val() && newData.child('dropoffName').val() === data.child('dropoffName').val() && newData.child('dropoffLat').val() === data.child('dropoffLat').val() && newData.child('dropoffLng').val() === data.child('dropoffLng').val() && newData.child('distanceText').val() === data.child('distanceText').val() && newData.child('distanceMeters').val() === data.child('distanceMeters').val() && newData.child('durationText').val() === data.child('durationText').val() && newData.child('durationSeconds').val() === data.child('durationSeconds').val() && newData.child('routeSource').val() === data.child('routeSource').val() && newData.child('mapsUrl').val() === data.child('mapsUrl').val() && newData.child('people').val() === data.child('people').val() && newData.child('notes').val() === data.child('notes').val() && newData.child('preferredPayment').val() === data.child('preferredPayment').val() && newData.child('rideMode').val() === data.child('rideMode').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val() && newData.child('offerPrice').val() === data.child('offerPrice').val() && newData.child('viewCount').val() === data.child('viewCount').val() && newData.child('boostedAt').val() === data.child('boostedAt').val() && ((data.child('status').val() === 'open' && !data.child('matchedDriverId').exists() && !data.child('matchedTripId').exists() && data.child('createdAt').isNumber() && data.child('createdAt').val() <= now + 60000 && data.child('createdAt').val() > now - 900000 && (!data.child('expiresAt').exists() || (data.child('expiresAt').isNumber() && data.child('expiresAt').val() > now)) && newData.child('status').val() === 'open' && !newData.child('matchedDriverId').exists() && !newData.child('matchedTripId').exists() && newData.child('agreedPrice').val() === data.child('agreedPrice').val() && newData.child('matchedAt').val() === data.child('matchedAt').val() && newData.child('matchedOfferId').val() === data.child('matchedOfferId').val()) || (data.child('status').val() === 'open' && !data.child('matchedDriverId').exists() && !data.child('matchedTripId').exists() && data.child('createdAt').isNumber() && data.child('createdAt').val() <= now + 60000 && data.child('createdAt').val() > now - 900000 && (!data.child('expiresAt').exists() || (data.child('expiresAt').isNumber() && data.child('expiresAt').val() > now)) && newData.child('status').val() === 'matched' && newData.child('matchedDriverId').isString() && newData.child('matchedTripId').isString() && newData.child('matchedDriverId').val() === auth.uid && newData.child('agreedPrice').val() === data.child('offerPrice').val() && newData.child('offerPrice').val() === data.child('offerPrice').val()) || (data.child('matchedDriverId').val() === auth.uid && data.child('status').val() === 'matched' && newData.child('status').val() === 'open' && data.child('matchedTripId').val() != null && !root.child('activeTrips').child(data.child('matchedTripId').val()).exists() && !root.child('completedTrips').child(data.child('matchedTripId').val()).exists() && !root.child('cancelledTrips').child(data.child('matchedTripId').val()).exists() && !newData.child('matchedDriverId').exists() && !newData.child('matchedTripId').exists() && newData.child('offerPrice').val() === data.child('offerPrice').val()))))))",
+          ".validate": "newData.hasChildren(['id','city','riderId','pickupName','dropoffName','offerPrice','createdAt','status']) && newData.child('id').val() === $requestId && newData.child('city').val() === $city && newData.child('riderId').isString() && newData.child('riderId').val() !== '' && newData.child('pickupName').isString() && newData.child('pickupName').val() !== '' && newData.child('dropoffName').isString() && newData.child('dropoffName').val() !== '' && newData.child('offerPrice').isNumber() && newData.child('offerPrice').val() > 0 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() > 0 && (!newData.child('expiresAt').exists() || (newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() <= newData.child('createdAt').val() + 900000))"
+        },
+        ".indexOn": [
+          "status"
+        ]
+      }
+    },
+    "rideOffers": {
+      "$requestId": {
+        ".read": "auth != null && ((root.child('profiles').child(auth.uid).child('city').val() != null && root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid) || (root.child('appSettings').child(auth.uid).child('city').val() != null && root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid))",
+        ".write": "auth != null && !newData.exists() && ((root.child('profiles').child(auth.uid).child('city').val() != null && (root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid || root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('matchedDriverId').val() === auth.uid)) || (root.child('appSettings').child(auth.uid).child('city').val() != null && (root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid || root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('matchedDriverId').val() === auth.uid)))",
+        "$offerId": {
+          ".read": "auth != null && (data.child('driverId').val() === auth.uid || ((root.child('profiles').child(auth.uid).child('city').val() != null && root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid) || (root.child('appSettings').child(auth.uid).child('city').val() != null && root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid)))",
+          ".write": "auth != null && ((!data.exists() && root.child('profiles').child(auth.uid).child('role').val() === 'driver' && newData.child('driverId').val() === auth.uid && newData.child('requestId').val() === $requestId && newData.child('status').val() === 'pending' && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('status').val() === 'open' && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('createdAt').isNumber() && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('createdAt').val() <= now + 60000 && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('createdAt').val() > now - 900000 && (!root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('expiresAt').exists() || (root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('expiresAt').isNumber() && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('expiresAt').val() > now))) || (data.exists() && newData.exists() && root.child('rideRequests').child(data.child('city').val()).child($requestId).child('riderId').val() === auth.uid && newData.child('id').val() === data.child('id').val() && newData.child('requestId').val() === data.child('requestId').val() && newData.child('city').val() === data.child('city').val() && newData.child('driverId').val() === data.child('driverId').val() && newData.child('driverName').val() === data.child('driverName').val() && newData.child('driverPhone').val() === data.child('driverPhone').val() && newData.child('carName').val() === data.child('carName').val() && newData.child('plateNumber').val() === data.child('plateNumber').val() && newData.child('driverPhotoUrl').val() === data.child('driverPhotoUrl').val() && newData.child('proposedPrice').val() === data.child('proposedPrice').val() && newData.child('originalPrice').val() === data.child('originalPrice').val() && newData.child('message').val() === data.child('message').val() && newData.child('createdAt').val() === data.child('createdAt').val() && (newData.child('status').val() === 'accepted' || newData.child('status').val() === 'closed')))"
+        }
+      }
+    },
+    "rideViews": {
+      "$requestId": {
+        ".read": "auth != null && ((root.child('profiles').child(auth.uid).child('city').val() != null && root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid) || (root.child('appSettings').child(auth.uid).child('city').val() != null && root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid))",
+        ".write": "auth != null && !newData.exists() && ((root.child('profiles').child(auth.uid).child('city').val() != null && (root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid || root.child('rideRequests').child(root.child('profiles').child(auth.uid).child('city').val()).child($requestId).child('matchedDriverId').val() === auth.uid)) || (root.child('appSettings').child(auth.uid).child('city').val() != null && (root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('riderId').val() === auth.uid || root.child('rideRequests').child(root.child('appSettings').child(auth.uid).child('city').val()).child($requestId).child('matchedDriverId').val() === auth.uid)))",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && root.child('profiles').child(auth.uid).child('role').val() === 'driver' && !data.exists() && newData.child('driverId').val() === auth.uid && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('status').val() === 'open' && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('createdAt').isNumber() && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('createdAt').val() <= now + 60000 && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('createdAt').val() > now - 900000 && (!root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('expiresAt').exists() || (root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('expiresAt').isNumber() && root.child('rideRequests').child(newData.child('city').val()).child($requestId).child('expiresAt').val() > now))"
+        }
+      }
+    },
+    "activeTrips": {
+      ".indexOn": [
+        "driverId",
+        "riderId"
+      ],
+      ".read": "auth != null && query.equalTo === auth.uid && (query.orderByChild === 'driverId' || query.orderByChild === 'riderId')",
+      "$tripId": {
+        ".read": "auth != null && (!data.exists() || (data.child('riderId').val() === auth.uid || data.child('driverId').val() === auth.uid))",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('tripId').val() === $tripId && newData.child('status').val() === 'accepted' && root.child('rideRequests').child(newData.child('city').val()).child(newData.child('requestId').val()).child('status').val() === 'matched' && root.child('rideRequests').child(newData.child('city').val()).child(newData.child('requestId').val()).child('matchedTripId').val() === $tripId && root.child('rideRequests').child(newData.child('city').val()).child(newData.child('requestId').val()).child('riderId').val() === newData.child('riderId').val() && root.child('rideRequests').child(newData.child('city').val()).child(newData.child('requestId').val()).child('matchedDriverId').val() === newData.child('driverId').val() && root.child('rideRequests').child(newData.child('city').val()).child(newData.child('requestId').val()).child('agreedPrice').val() === newData.child('agreedPrice').val() && (newData.child('driverId').val() === auth.uid || newData.child('riderId').val() === auth.uid)) || (data.exists() && !newData.exists() && (data.child('riderId').val() === auth.uid || data.child('driverId').val() === auth.uid) && (root.child('completedTrips').child($tripId).exists() || root.child('cancelledTrips').child($tripId).exists())))",
+        "driverLive": {
+          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid"
+        },
+        "riderLive": {
+          ".write": "auth != null && data.parent().child('riderId').val() === auth.uid"
+        },
+        "status": {
+          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid",
+          ".validate": "(data.val() === 'accepted' && (newData.val() === 'arrived' || newData.val() === 'picked')) || (data.val() === 'arrived' && newData.val() === 'picked') || (data.val() === 'picked' && newData.val() === 'enroute') || newData.val() === data.val()"
+        },
+        "arrivedAt": {
+          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid"
+        },
+        "pickedAt": {
+          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid"
+        },
+        "enrouteAt": {
+          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid"
+        },
+        "updatedAt": {
+          ".write": "auth != null && (data.parent().child('riderId').val() === auth.uid || data.parent().child('driverId').val() === auth.uid)"
+        }
+      }
+    },
+    "completedTrips": {
+      ".indexOn": [
+        "riderId",
+        "driverId"
+      ],
+      ".read": "auth != null && query.equalTo === auth.uid && (query.orderByChild === 'driverId' || query.orderByChild === 'riderId')",
+      "$tripId": {
+        ".read": "auth != null && (!data.exists() || (data.child('riderId').val() === auth.uid || data.child('driverId').val() === auth.uid))",
+        ".write": "auth != null && !data.exists() && newData.exists() && root.child('activeTrips').child($tripId).exists() && newData.child('riderId').val() === root.child('activeTrips').child($tripId).child('riderId').val() && newData.child('driverId').val() === root.child('activeTrips').child($tripId).child('driverId').val() && newData.child('tripId').val() === $tripId && newData.child('requestId').val() === root.child('activeTrips').child($tripId).child('requestId').val() && root.child('activeTrips').child($tripId).child('driverId').val() === auth.uid && newData.child('status').val() === 'completed'",
+        "riderRating": {
+          ".write": "auth != null && data.parent().child('riderId').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
+        },
+        "riderTip": {
+          ".write": "auth != null && data.parent().child('riderId').val() === auth.uid",
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "ratedAt": {
+          ".write": "auth != null && data.parent().child('riderId').val() === auth.uid"
+        }
+      }
+    },
+    "cancelledTrips": {
+      ".indexOn": [
+        "riderId",
+        "driverId"
+      ],
+      ".read": "auth != null && query.equalTo === auth.uid && (query.orderByChild === 'driverId' || query.orderByChild === 'riderId')",
+      "$tripId": {
+        ".read": "auth != null && (!data.exists() || (data.child('riderId').val() === auth.uid || data.child('driverId').val() === auth.uid))",
+        ".write": "auth != null && !data.exists() && newData.exists() && root.child('activeTrips').child($tripId).exists() && newData.child('riderId').val() === root.child('activeTrips').child($tripId).child('riderId').val() && newData.child('driverId').val() === root.child('activeTrips').child($tripId).child('driverId').val() && newData.child('tripId').val() === $tripId && newData.child('requestId').val() === root.child('activeTrips').child($tripId).child('requestId').val() && (root.child('activeTrips').child($tripId).child('riderId').val() === auth.uid || root.child('activeTrips').child($tripId).child('driverId').val() === auth.uid) && newData.child('status').val() === 'cancelled'"
+      }
+    },
+    "notificationQueue": {
+      "$eventId": {
+        ".write": "auth != null && !data.exists() && newData.child('senderUid').val() === auth.uid && newData.child('id').val() === $eventId && newData.child('status').val() === 'queued'"
+      }
+    }
+  }
+}
