@@ -83,8 +83,8 @@
           ".write": "auth != null && data.parent().child('riderId').val() === auth.uid"
         },
         "status": {
-          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid",
-          ".validate": "(data.val() === 'accepted' && (newData.val() === 'arrived' || newData.val() === 'picked')) || (data.val() === 'arrived' && newData.val() === 'picked') || (data.val() === 'picked' && newData.val() === 'enroute') || newData.val() === data.val()"
+          ".write": "auth != null && data.parent().child('driverId').val() === auth.uid && newData.exists()",
+          ".validate": "(!data.exists() && newData.val() === 'accepted') || (data.val() === 'accepted' && (newData.val() === 'arrived' || newData.val() === 'picked')) || (data.val() === 'arrived' && newData.val() === 'picked') || (data.val() === 'picked' && newData.val() === 'enroute') || newData.val() === data.val()"
         },
         "arrivedAt": {
           ".write": "auth != null && data.parent().child('driverId').val() === auth.uid"
