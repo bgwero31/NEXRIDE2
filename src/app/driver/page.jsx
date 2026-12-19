@@ -20,6 +20,7 @@ import {
   update,
 } from "firebase/database";
 import { auth, db } from "../../lib/firebase";
+import { claimRideRequest, isOpenRideRequest, rollbackRideClaim } from "../../lib/rideRequestState.mjs";
 
 import MobileShell from "../../components/ui/MobileShell";
 import FloatingTopBar from "../../components/ui/FloatingTopBar";
@@ -76,6 +77,8 @@ export default function DriverPage() {
   /* ---------- Data ---------- */
   const [online, setOnline] = useState(false);
   const [requests, setRequests] = useState([]);
+  const [requestFeedConnected, setRequestFeedConnected] = useState(false);
+  const [requestClock, setRequestClock] = useState(Date.now());
   const [activeTrip, setActiveTrip] = useState(null);
   const [completedTrip, setCompletedTrip] = useState(null);
   const [liveRouteInfo, setLiveRouteInfo] = useState(null);
@@ -116,14 +119,12 @@ export default function DriverPage() {
   /* --------------------------- Derived --------------------------- */
   const visibleRequests = useMemo(
     () =>
-      requests
-        .filter(
-          (item) =>
-            (item.status || "open") === "open" &&
-            item.riderId !== user?.uid
-        )
-        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0)),
-    [requests, user?.uid]
+      requestFeedConnected && user && online
+        ? requests
+          .filter((item) => item.riderId !== user.uid && isOpenRideRequest(item, cityKey, item.id, requestClock))
+          .sort((a, b) => b.createdAt - a.createdAt)
+        : [],
+    [requests, user, online, cityKey, requestFeedConnected, requestClock]
   );
 
   const activeTripId = activeTrip?.id || "";
@@ -212,20 +213,37 @@ export default function DriverPage() {
 
   /* -------------------- Requests subscription -------------------- */
   useEffect(() => {
+    setRequests([]);
+    setRequestFeedConnected(false);
     if (!cityKey || !user) return;
-    try { requestsUnsubRef.current?.(); } catch {}
-
-    requestsUnsubRef.current = onValue(
-      ref(db, `rideRequests/${cityKey}`),
-      (snap) => {
-        const data = snap.val() || {};
-        const list = Object.entries(data).map(([id, value]) => ({ id, ...value }));
-        setRequests(list);
-      }
-    );
-
-    return () => {
+    let live = true;
+    const clock = setInterval(() => setRequestClock(Date.now()), 1000);
+    const unsubscribeConnection = onValue(ref(db, ".info/connected"), (connection) => {
+      if (!live) return;
       try { requestsUnsubRef.current?.(); } catch {}
+      requestsUnsubRef.current = null;
+      setRequests([]);
+      setRequestFeedConnected(false);
+      if (connection.val() !== true) return;
+      const openRequests = query(ref(db, `rideRequests/${cityKey}`), orderByChild("status"), equalTo("open"));
+      requestsUnsubRef.current = onValue(openRequests, (snap) => {
+        if (!live) return;
+        const now = Date.now();
+        const list = Object.entries(snap.val() || {}).filter(([id, value]) =>
+          isOpenRideRequest(value, cityKey, id, now)).map(([id, value]) => ({ ...value, id }));
+        setRequestClock(now);
+        setRequests(list);
+        setRequestFeedConnected(true);
+      }, () => {
+        if (live) { setRequests([]); setRequestFeedConnected(false); }
+      });
+    });
+    return () => {
+      live = false;
+      clearInterval(clock);
+      unsubscribeConnection();
+      try { requestsUnsubRef.current?.(); } catch {}
+      requestsUnsubRef.current = null;
     };
   }, [cityKey, user]);
 
@@ -520,7 +538,9 @@ export default function DriverPage() {
       const requestNode = ref(db, `rideRequests/${cityRef.current}/${requestItem.id}`);
       const freshSnap = await get(requestNode);
       const fresh = freshSnap.val() || {};
-      if (!freshSnap.exists() || (fresh.status || "open") !== "open") {
+      if (!freshSnap.exists() || !isOpenRideRequest(fresh, cityRef.current, requestItem.id) ||
+          fresh.riderId !== requestItem.riderId || fresh.riderId === user.uid ||
+          fresh.offerPrice !== Number(agreedPrice)) {
         throw new Error("Request is no longer available.");
       }
 
@@ -555,10 +575,10 @@ export default function DriverPage() {
         tripId,
         requestId: requestItem.id,
         city: fresh.city || cityRef.current,
-        riderId: requestItem.riderId,
-        riderName: requestItem.riderName || "Rider",
-        riderPhone: requestItem.riderPhone || "",
-        riderPhotoUrl: requestItem.riderPhotoUrl || "",
+        riderId: fresh.riderId,
+        riderName: fresh.riderName || "Rider",
+        riderPhone: fresh.riderPhone || "",
+        riderPhotoUrl: fresh.riderPhotoUrl || "",
         driverId: user.uid,
         driverName: profile.fullName || "Driver",
         driverPhone: profile.phone || "",
@@ -597,29 +617,23 @@ export default function DriverPage() {
       };
 
       // Atomic claim prevents two honest drivers from accepting the same ride.
-      const claim = await runTransaction(requestNode, (current) => {
-        if (!current || (current.status || "open") !== "open") return;
-        return {
-          ...current,
-          status: "matched",
-          matchedDriverId: user.uid,
-          matchedTripId: tripId,
-          agreedPrice: payload.agreedPrice,
-          matchedAt: now,
-          updatedAt: now,
-        };
-      }, { applyLocally: false });
+      const claim = await runTransaction(requestNode, (current) => claimRideRequest(current, {
+        city: payload.city, id: requestItem.id, riderId: fresh.riderId, driverId: user.uid,
+        tripId, agreedPrice: payload.agreedPrice, expectedFare: fresh.offerPrice,
+      }), { applyLocally: false });
       if (!claim.committed) throw new Error("Another driver already accepted this ride.");
       try {
         await set(tripRef, payload);
       } catch (error) {
         // Only undo our own claim if trip creation fails.
-        await runTransaction(requestNode, (current) => {
-          if (!current || current.matchedTripId !== tripId) return;
-          const { matchedDriverId, matchedTripId, matchedAt, ...rest } = current;
-          return { ...rest, status: "open", updatedAt: Date.now() };
-        }, { applyLocally: false }).catch(() => {});
-        throw error;
+        const saved = await get(tripRef).catch(() => null);
+        if (!saved) throw error; // uncertain write: never release a potentially successful claim
+        if (!saved.exists()) {
+          await runTransaction(requestNode, (current) => rollbackRideClaim(current, tripId),
+            { applyLocally: false }).catch(() => {});
+          throw error;
+        }
+        if (saved.val()?.driverId !== user.uid || saved.val()?.requestId !== requestItem.id) throw error;
       }
 
       queueNexrideEvent({
@@ -641,7 +655,7 @@ export default function DriverPage() {
   /* ------------------------- Accept request ---------------------- */
   const acceptRequest = useCallback(
     async (requestItem) => {
-      if (!user || !profile || !requestItem?.id) return;
+      if (!user || !profile || !requestItem?.id || !requestFeedConnected || !isOpenRideRequest(requestItem, cityRef.current, requestItem.id)) return;
 
       setWorkingRequestId(requestItem.id);
       setError("");
@@ -658,7 +672,7 @@ export default function DriverPage() {
         setWorkingRequestId("");
       }
     },
-    [user, profile, createTripFromRequest]
+    [user, profile, createTripFromRequest, requestFeedConnected]
   );
 
   /* ------------------------ Open negotiate ----------------------- */
@@ -672,7 +686,7 @@ export default function DriverPage() {
 
   /* ------------------------ Send negotiation --------------------- */
   const sendNegotiation = useCallback(async () => {
-    if (!user || !profile || !negotiatingFor?.id) return;
+    if (!user || !profile || !negotiatingFor?.id || !requestFeedConnected) return;
 
     const priceNumber = Number(proposedPrice);
     if (!Number.isFinite(priceNumber) || priceNumber <= 0) {
@@ -685,6 +699,12 @@ export default function DriverPage() {
     setSuccess("");
 
     try {
+      const reqRef = ref(db, `rideRequests/${cityRef.current}/${negotiatingFor.id}`);
+      const fresh = (await get(reqRef)).val();
+      if (!isOpenRideRequest(fresh, cityRef.current, negotiatingFor.id) || fresh.riderId !== negotiatingFor.riderId) {
+        setNegotiatingFor(null);
+        throw new Error("This ride is no longer available.");
+      }
       const offerRef = push(ref(db, `rideOffers/${negotiatingFor.id}`));
       await set(offerRef, {
         id: offerRef.key,
@@ -704,13 +724,10 @@ export default function DriverPage() {
       });
 
       // Atomic increment of offersCount
-      const reqRef = ref(db, `rideRequests/${cityRef.current}/${negotiatingFor.id}`);
       await runTransaction(reqRef, (current) => {
-        if (!current) return current;
-        current.offersCount = Number(current.offersCount || 0) + 1;
-        current.updatedAt = Date.now();
-        return current;
-      });
+        if (!isOpenRideRequest(current, cityRef.current, negotiatingFor.id)) return;
+        return { ...current, offersCount: Number(current.offersCount || 0) + 1, updatedAt: Date.now() };
+      }, { applyLocally: false });
 
       queueNexrideEvent({
         type: nexrideNotificationTypes.OFFER_SENT,
@@ -744,7 +761,7 @@ export default function DriverPage() {
     } finally {
       setSendingOffer(false);
     }
-  }, [user, profile, negotiatingFor, proposedPrice, proposedMessage]);
+  }, [user, profile, negotiatingFor, proposedPrice, proposedMessage, requestFeedConnected]);
 
   /* ---------------------- Trip callbacks ------------------------- */
   const handleTripUpdated = useCallback((trip) => setActiveTrip(trip), []);

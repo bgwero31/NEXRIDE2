@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { get, onValue, ref, remove, set, update, push, runTransaction } from "firebase/database";
 import { auth, db } from "../../lib/firebase";
+import { claimRideRequest, isOpenRideRequest, isRealRideRequest, rollbackRideClaim } from "../../lib/rideRequestState.mjs";
 import { googleMapsDirectionsUrl } from "../../lib/googleMaps";
 import {
   normalizeCity,
@@ -229,7 +230,7 @@ export default function RiderPage() {
   // NOTE: offers.length is intentionally NOT in deps — it would tear down
   // subscriptions on every new offer. Counts sync via a separate effect.
   useEffect(() => {
-    if (!city || !requestId) return;
+    if (!city || !requestId || !user?.uid) return;
 
     // Safe cleanup of any existing listeners
     const teardown = () => {
@@ -247,11 +248,24 @@ export default function RiderPage() {
 
     const reqRef = ref(db, `rideRequests/${city}/${requestId}`);
 
+    const clearInvalidRequest = () => {
+      setRequestData(null);
+      setOffers([]);
+      setViewers([]);
+      setViewCount(0);
+      setRequestId("");
+      try { localStorage.removeItem("nexride-last-request-id"); } catch {}
+    };
     requestUnsubRef.current = onValue(reqRef, (snap) => {
       const data = snap.val();
-      setRequestData(data || null);
-      if (data?.matchedTripId) setTripId(data.matchedTripId);
-    });
+      if (!isRealRideRequest(data, city, requestId) || data.riderId !== user.uid ||
+          (!data.matchedTripId && !isOpenRideRequest(data, city, requestId))) {
+        clearInvalidRequest();
+        return;
+      }
+      setRequestData(data);
+      if (data.matchedTripId) setTripId(data.matchedTripId);
+    }, clearInvalidRequest);
 
     offersUnsubRef.current = onValue(ref(db, `rideOffers/${requestId}`), (snap) => {
       setOffers(
@@ -270,22 +284,43 @@ export default function RiderPage() {
     });
 
     return teardown;
-  }, [city, requestId]);
+  }, [city, requestId, user?.uid]);
 
   /* --------------- Debounced count sync to request record ------------- */
   // Keeps viewCount/offersCount fresh without hammering the DB on every
   // viewer arrival or offer. 500ms debounce.
   useEffect(() => {
-    if (!city || !requestId) return;
+    if (!city || !requestId || !user?.uid) return;
     const t = setTimeout(() => {
-      update(ref(db, `rideRequests/${city}/${requestId}`), {
-        viewCount,
-        offersCount: offers.length,
-        updatedAt: Date.now(),
-      }).catch(() => {});
+      runTransaction(ref(db, `rideRequests/${city}/${requestId}`), (current) => {
+        if (!isOpenRideRequest(current, city, requestId) || current.riderId !== user.uid) return;
+        return { ...current, viewCount, offersCount: offers.length, updatedAt: Date.now() };
+      }, { applyLocally: false }).catch(() => {});
     }, 500);
     return () => clearTimeout(t);
-  }, [city, requestId, viewCount, offers.length]);
+  }, [city, requestId, user?.uid, viewCount, offers.length]);
+
+  // An idle request expires even if the database hasn't changed.
+  useEffect(() => {
+    if (!requestData || requestData.status !== "open" || !user?.uid) return;
+    const check = () => {
+      if (isOpenRideRequest(requestData, city, requestId)) return;
+      runTransaction(ref(db, `rideRequests/${city}/${requestId}`), (current) => {
+        if (!isRealRideRequest(current, city, requestId) || current.riderId !== user.uid ||
+            current.status !== "open" || isOpenRideRequest(current, city, requestId)) return;
+        return { ...current, status: "expired", updatedAt: Date.now() };
+      }, { applyLocally: false }).catch(() => {});
+      setRequestData(null);
+      setOffers([]);
+      setViewers([]);
+      setViewCount(0);
+      setRequestId("");
+      try { localStorage.removeItem("nexride-last-request-id"); } catch {}
+      setError("Your ride request expired. You can create a new request.");
+    };
+    const timer = setInterval(check, 1000);
+    return () => clearInterval(timer);
+  }, [requestData, city, requestId, user?.uid]);
 
   /* --------------------------- Trip listeners ------------------------- */
   useEffect(() => {
@@ -409,13 +444,11 @@ export default function RiderPage() {
         const reqId = requestIdRef.current || requestId;
 
         // Fresh read to avoid stale pickup/dropoff if a new offer raced in
-        let freshRequest = requestData;
-        try {
-          const snap = await get(ref(db, `rideRequests/${cityKey}/${reqId}`));
-          if (snap.exists()) freshRequest = { ...(requestData || {}), ...snap.val() };
-        } catch {}
-
-        if (!freshRequest) {
+        const freshRequest = (await get(ref(db, `rideRequests/${cityKey}/${reqId}`))).val();
+        const freshOffer = (await get(ref(db, `rideOffers/${reqId}/${offer.id}`))).val();
+        if (!isOpenRideRequest(freshRequest, cityKey, reqId) || freshRequest.riderId !== user.uid ||
+            !freshOffer || freshOffer.status !== "pending" || freshOffer.driverId !== offer.driverId ||
+            freshOffer.proposedPrice !== offer.proposedPrice) {
           setError("This ride request is no longer available.");
           return;
         }
@@ -499,28 +532,22 @@ export default function RiderPage() {
 
         // 1. Claim the request atomically. Another driver or client may race.
         const requestNode = ref(db, `rideRequests/${cityKey}/${reqId}`);
-        const claim = await runTransaction(requestNode, (current) => {
-          if (!current || (current.status || "open") !== "open") return;
-          return {
-            ...current,
-            status: "matched",
-            matchedDriverId: offer.driverId,
-            matchedTripId: newTripId,
-            agreedPrice,
-            matchedAt: now,
-            updatedAt: now,
-          };
-        }, { applyLocally: false });
+        const claim = await runTransaction(requestNode, (current) => claimRideRequest(current, {
+          city: cityKey, id: reqId, riderId: user.uid, driverId: offer.driverId,
+          tripId: newTripId, agreedPrice, expectedFare: freshRequest.offerPrice, offerId: offer.id,
+        }), { applyLocally: false });
         if (!claim.committed) throw new Error("This request has already been accepted.");
         try {
           await set(tripRef, payload);
         } catch (error) {
-          await runTransaction(requestNode, (current) => {
-            if (!current || current.matchedTripId !== newTripId) return;
-            const { matchedTripId, matchedDriverId, matchedAt, ...rest } = current;
-            return { ...rest, status: "open", updatedAt: Date.now() };
-          }, { applyLocally: false }).catch(() => {});
-          throw error;
+          const saved = await get(tripRef).catch(() => null);
+          if (!saved) throw error;
+          if (!saved.exists()) {
+            await runTransaction(requestNode, (current) => rollbackRideClaim(current, newTripId),
+              { applyLocally: false }).catch(() => {});
+            throw error;
+          }
+          if (saved.val()?.riderId !== user.uid || saved.val()?.requestId !== reqId) throw error;
         }
 
         // 2. Notify the driver (non-blocking on failure)
@@ -558,18 +585,6 @@ export default function RiderPage() {
               })
             )
         );
-
-        // 5. Mark request as matched
-        try {
-          await update(ref(db, `rideRequests/${cityKey}/${reqId}`), {
-            status: "matched",
-            matchedDriverId: offer.driverId,
-            matchedTripId: newTripId,
-            matchedAt: now,
-            agreedPrice,
-            updatedAt: now,
-          });
-        } catch {}
 
         // 6. Cleanup: drivers should no longer see this request as "viewable"
         try {
@@ -712,18 +727,19 @@ export default function RiderPage() {
       setSuccess("");
 
       try {
-        await update(ref(db, `rideRequests/${cityKey}/${reqId}`), {
-          offerPrice: next,
-          boostedAt: Date.now(),
-          updatedAt: Date.now(),
-        });
+        const result = await runTransaction(ref(db, `rideRequests/${cityKey}/${reqId}`), (record) => {
+          if (!isOpenRideRequest(record, cityKey, reqId) || record.riderId !== user?.uid ||
+              record.offerPrice !== current) return;
+          return { ...record, offerPrice: next, boostedAt: Date.now(), updatedAt: Date.now() };
+        }, { applyLocally: false });
+        if (!result.committed) throw new Error("This request is no longer available.");
         setSuccess(`Fare boosted to $${next.toFixed(2)}.`);
       } catch (err) {
         console.error("[RiderPage] boost fare failed:", err);
         setError("Could not boost fare.");
       }
     },
-    [requestId, requestData?.offerPrice]
+    [requestId, requestData?.offerPrice, user?.uid]
   );
 
   const handleContactDriver = useCallback(() => {

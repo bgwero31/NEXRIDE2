@@ -5,8 +5,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { get, onValue, push, ref, remove, set, update } from "firebase/database";
+import { get, onValue, push, ref, remove, runTransaction, set, update } from "firebase/database";
 import { auth, db } from "../../../lib/firebase";
+import { claimRideRequest, isOpenRideRequest, isRealRideRequest, rollbackRideClaim } from "../../../lib/rideRequestState.mjs";
 
 import { queueNexrideEvent, nexrideNotificationTypes } from "../../../lib/nexrideNotifications";
 import MobileShell from "../../../components/ui/MobileShell";
@@ -153,9 +154,17 @@ export default function RiderOffersPage() {
     const requestRef = ref(db, `rideRequests/${city}/${storedRequestId}`);
     const unsubRequest = onValue(requestRef, (snap) => {
       const data = snap.val();
-      setLatestRequest(data || null);
+      if (!isRealRideRequest(data, city, storedRequestId) || data.riderId !== user.uid ||
+          (!data.matchedTripId && !isOpenRideRequest(data, city, storedRequestId))) {
+        setLatestRequest(null);
+        setOffers([]);
+        try { localStorage.removeItem("nexride-last-request-id"); } catch {}
+      } else {
+        setLatestRequest(data);
+        // Do not navigate on a reservation alone; its trip may still be being created.
+      }
       setLoadingRequest(false);
-    });
+    }, () => { setLatestRequest(null); setOffers([]); setLoadingRequest(false); });
 
     const offersRef = ref(db, `rideOffers/${storedRequestId}`);
     const unsubOffers = onValue(offersRef, (snap) => {
@@ -171,7 +180,7 @@ export default function RiderOffersPage() {
       unsubRequest();
       unsubOffers();
     };
-  }, [user, city]);
+  }, [user, city, router]);
 
   const acceptOffer = async (offer) => {
     if (!user || !profile || !latestRequestId || !latestRequest || !offer?.id) return;
@@ -181,6 +190,12 @@ export default function RiderOffersPage() {
     setAcceptingOfferId(offer.id);
 
     try {
+      const requestNode = ref(db, `rideRequests/${city}/${latestRequestId}`);
+      const fresh = (await get(requestNode)).val();
+      const freshOffer = (await get(ref(db, `rideOffers/${latestRequestId}/${offer.id}`))).val();
+      if (!isOpenRideRequest(fresh, city, latestRequestId) || fresh.riderId !== user.uid ||
+          !freshOffer || freshOffer.status !== "pending" || freshOffer.driverId !== offer.driverId ||
+          freshOffer.proposedPrice !== offer.proposedPrice) throw new Error("This ride is no longer available.");
       const tripRef = push(ref(db, "activeTrips"));
       const tripId = tripRef.key;
       const now = Date.now();
@@ -211,31 +226,47 @@ export default function RiderOffersPage() {
         driverId: offer.driverId,
         driverName: offer.driverName || "Driver",
         driverPhone: offer.driverPhone || "",
-        pickupName: latestRequest.pickupName || "",
-        pickupLat: latestRequest.pickupLat ?? null,
-        pickupLng: latestRequest.pickupLng ?? null,
-        dropoffName: latestRequest.dropoffName || "",
-        dropoffLat: latestRequest.dropoffLat ?? null,
-        dropoffLng: latestRequest.dropoffLng ?? null,
-        agreedPrice: Number(offer.proposedPrice || latestRequest.offerPrice || 0),
-        people: Number(latestRequest.people || 1),
-        notes: latestRequest.notes || "",
+        pickupName: fresh.pickupName || "",
+        pickupLat: fresh.pickupLat ?? null,
+        pickupLng: fresh.pickupLng ?? null,
+        dropoffName: fresh.dropoffName || "",
+        dropoffLat: fresh.dropoffLat ?? null,
+        dropoffLng: fresh.dropoffLng ?? null,
+        agreedPrice: Number(offer.proposedPrice || fresh.offerPrice || 0),
+        people: Number(fresh.people || 1),
+        notes: fresh.notes || "",
         otp,
         status: "accepted",
         createdAt: now,
         driverLive: liveDriver,
       };
 
-      await set(tripRef, payload);
+      const claim = await runTransaction(requestNode, (current) => claimRideRequest(current, {
+        city, id: latestRequestId, riderId: user.uid, driverId: offer.driverId,
+        tripId, agreedPrice: payload.agreedPrice, expectedFare: fresh.offerPrice, offerId: offer.id,
+      }), { applyLocally: false });
+      if (!claim.committed) throw new Error("This request has already been accepted.");
+      try {
+        await set(tripRef, payload);
+      } catch (error) {
+        const saved = await get(tripRef).catch(() => null);
+        if (!saved) throw error;
+        if (!saved.exists()) {
+          await runTransaction(requestNode, (current) => rollbackRideClaim(current, tripId),
+            { applyLocally: false }).catch(() => {});
+          throw error;
+        }
+        if (saved.val()?.riderId !== user.uid || saved.val()?.requestId !== latestRequestId) throw error;
+      }
 
       await update(ref(db, `rideOffers/${latestRequestId}/${offer.id}`), {
         status: "accepted",
         acceptedAt: now,
         acceptedTripId: tripId,
-      });
+      }).catch(() => {});
 
       const otherOffers = offers.filter((item) => item.id !== offer.id);
-      await Promise.all(
+      await Promise.allSettled(
         otherOffers.map((item) =>
           update(ref(db, `rideOffers/${latestRequestId}/${item.id}`), {
             status: "closed",
@@ -243,13 +274,6 @@ export default function RiderOffersPage() {
           })
         )
       );
-
-      await update(ref(db, `rideRequests/${city}/${latestRequestId}`), {
-        status: "matched",
-        matchedDriverId: offer.driverId,
-        matchedTripId: tripId,
-        matchedAt: now,
-      });
 
       void queueNexrideEvent({
         type: nexrideNotificationTypes.OFFER_ACCEPTED,
@@ -270,7 +294,7 @@ export default function RiderOffersPage() {
       router.push(`/trip/${tripId}`);
     } catch (err) {
       console.error(err);
-      setError("Failed to accept this offer.");
+      setError(err?.message || "Failed to accept this offer.");
     } finally {
       setAcceptingOfferId("");
     }
@@ -524,7 +548,7 @@ export default function RiderOffersPage() {
                 <div style={{ marginTop: 14 }}>
                   <button
                     onClick={() => acceptOffer(offer)}
-                    disabled={!!acceptingOfferId || offer.status === "closed"}
+                    disabled={!!acceptingOfferId || offer.status !== "pending" || !isOpenRideRequest(latestRequest, city, latestRequestId)}
                     style={{
                       width: "100%",
                       border: "none",
