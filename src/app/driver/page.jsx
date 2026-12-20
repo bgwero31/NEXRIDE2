@@ -78,6 +78,7 @@ export default function DriverPage() {
   const [online, setOnline] = useState(false);
   const [requests, setRequests] = useState([]);
   const [requestFeedConnected, setRequestFeedConnected] = useState(false);
+  const [requestFeedError, setRequestFeedError] = useState(false);
   const [requestClock, setRequestClock] = useState(Date.now());
   const [activeTrip, setActiveTrip] = useState(null);
   const [completedTrip, setCompletedTrip] = useState(null);
@@ -98,6 +99,8 @@ export default function DriverPage() {
 
   /* ---------- Refs ---------- */
   const requestsUnsubRef = useRef(null);
+  // A synchronous lock prevents rapid taps from starting overlapping ride actions.
+  const rideActionRef = useRef(false);
   const activeTripUnsubRef = useRef(null);
   const onlineUnsubRef = useRef(null);
   const completedTripUnsubRef = useRef(null);
@@ -215,19 +218,23 @@ export default function DriverPage() {
   useEffect(() => {
     setRequests([]);
     setRequestFeedConnected(false);
+    setRequestFeedError(false);
     if (!cityKey || !user) return;
     let live = true;
+    let generation = 0;
     const clock = setInterval(() => setRequestClock(Date.now()), 1000);
     const unsubscribeConnection = onValue(ref(db, ".info/connected"), (connection) => {
       if (!live) return;
+      const currentGeneration = ++generation;
       try { requestsUnsubRef.current?.(); } catch {}
       requestsUnsubRef.current = null;
       setRequests([]);
       setRequestFeedConnected(false);
+      setRequestFeedError(false);
       if (connection.val() !== true) return;
       const openRequests = query(ref(db, `rideRequests/${cityKey}`), orderByChild("status"), equalTo("open"));
       requestsUnsubRef.current = onValue(openRequests, (snap) => {
-        if (!live) return;
+        if (!live || currentGeneration !== generation) return;
         const now = Date.now();
         const list = Object.entries(snap.val() || {}).filter(([id, value]) =>
           isOpenRideRequest(value, cityKey, id, now)).map(([id, value]) => ({ ...value, id }));
@@ -235,7 +242,11 @@ export default function DriverPage() {
         setRequests(list);
         setRequestFeedConnected(true);
       }, () => {
-        if (live) { setRequests([]); setRequestFeedConnected(false); }
+        if (live && currentGeneration === generation) {
+          setRequests([]);
+          setRequestFeedConnected(false);
+          setRequestFeedError(true);
+        }
       });
     });
     return () => {
@@ -270,6 +281,7 @@ export default function DriverPage() {
       const mineId = mine?.id || "";
       const isNewTrip = mineId !== lastActiveTripIdRef.current;
       lastActiveTripIdRef.current = mineId;
+      activeTripIdRef.current = mineId;
 
       // Firebase snapshot updates also contain riderLive/driverLive and status.
       // The trip ID stays unchanged during the whole ride; always accept the
@@ -533,12 +545,13 @@ export default function DriverPage() {
   /* -------------------- Create trip from request ------------------ */
   const createTripFromRequest = useCallback(
     async (requestItem, agreedPrice) => {
+      const actionCity = cityRef.current;
       // Do not accept a request that has already been matched or cancelled.
       // A server-side rules check is still required for an adversarial client.
-      const requestNode = ref(db, `rideRequests/${cityRef.current}/${requestItem.id}`);
+      const requestNode = ref(db, `rideRequests/${actionCity}/${requestItem.id}`);
       const freshSnap = await get(requestNode);
       const fresh = freshSnap.val() || {};
-      if (!freshSnap.exists() || !isOpenRideRequest(fresh, cityRef.current, requestItem.id) ||
+      if (!freshSnap.exists() || !isOpenRideRequest(fresh, actionCity, requestItem.id) ||
           fresh.riderId !== requestItem.riderId || fresh.riderId === user.uid ||
           fresh.offerPrice !== Number(agreedPrice)) {
         throw new Error("Request is no longer available.");
@@ -552,7 +565,7 @@ export default function DriverPage() {
       let liveDriver = { lat: null, lng: null, heading: null, updatedAt: now };
       try {
         const onlineSnap = await get(
-          ref(db, `driversOnline/${cityRef.current}/${user.uid}`)
+          ref(db, `driversOnline/${actionCity}/${user.uid}`)
         );
         const onlineData = onlineSnap.val() || {};
         if (
@@ -574,7 +587,7 @@ export default function DriverPage() {
       const payload = {
         tripId,
         requestId: requestItem.id,
-        city: fresh.city || cityRef.current,
+        city: fresh.city || actionCity,
         riderId: fresh.riderId,
         riderName: fresh.riderName || "Rider",
         riderPhone: fresh.riderPhone || "",
@@ -601,7 +614,7 @@ export default function DriverPage() {
           googleMapsDirectionsUrl({
             origin: fresh.pickupName || requestItem.pickupName || "",
             destination: fresh.dropoffName || requestItem.dropoffName || "",
-            city: cityRef.current,
+            city: actionCity,
           }),
         agreedPrice: Number(agreedPrice || fresh.offerPrice || 0),
         people: Number(fresh.people || requestItem.people || 1),
@@ -616,7 +629,11 @@ export default function DriverPage() {
         riderLive: null,
       };
 
-      // Atomic claim prevents two honest drivers from accepting the same ride.
+      if (cityRef.current !== actionCity || activeTripIdRef.current) {
+        throw new Error("Your ride availability changed. Please try again.");
+      }
+
+      // Atomic claim prevents two drivers from accepting the same ride.
       const claim = await runTransaction(requestNode, (current) => claimRideRequest(current, {
         city: payload.city, id: requestItem.id, riderId: fresh.riderId, driverId: user.uid,
         tripId, agreedPrice: payload.agreedPrice, expectedFare: fresh.offerPrice,
@@ -646,7 +663,8 @@ export default function DriverPage() {
         data: { tripId, requestId: requestItem.id, driverId: user.uid },
       }).catch(() => {});
 
-      setActiveTrip(payload);
+      activeTripIdRef.current = tripId;
+      setActiveTrip({ id: tripId, ...payload });
       return payload;
     },
     [user, profile]
@@ -655,8 +673,10 @@ export default function DriverPage() {
   /* ------------------------- Accept request ---------------------- */
   const acceptRequest = useCallback(
     async (requestItem) => {
-      if (!user || !profile || !requestItem?.id || !requestFeedConnected || !isOpenRideRequest(requestItem, cityRef.current, requestItem.id)) return;
+      if (!user || !profile || !online || activeTripIdRef.current || rideActionRef.current ||
+          !requestItem?.id || !requestFeedConnected || !isOpenRideRequest(requestItem, cityRef.current, requestItem.id)) return;
 
+      rideActionRef.current = true;
       setWorkingRequestId(requestItem.id);
       setError("");
       setSuccess("");
@@ -669,24 +689,29 @@ export default function DriverPage() {
         console.error("[DriverPage] accept failed:", err);
         setError(err?.message || "Failed to accept request.");
       } finally {
+        rideActionRef.current = false;
         setWorkingRequestId("");
       }
     },
-    [user, profile, createTripFromRequest, requestFeedConnected]
+    [user, profile, online, createTripFromRequest, requestFeedConnected]
   );
 
   /* ------------------------ Open negotiate ----------------------- */
   const openNegotiate = useCallback((requestItem) => {
+    if (!online || !requestFeedConnected || activeTripIdRef.current || rideActionRef.current ||
+        !isOpenRideRequest(requestItem, cityRef.current, requestItem?.id)) return;
     setNegotiatingFor(requestItem);
     setProposedPrice(String(requestItem.offerPrice || ""));
     setProposedMessage("");
     setError("");
     setSuccess("");
-  }, []);
+  }, [online, requestFeedConnected]);
 
   /* ------------------------ Send negotiation --------------------- */
   const sendNegotiation = useCallback(async () => {
-    if (!user || !profile || !negotiatingFor?.id || !requestFeedConnected) return;
+    if (!user || !profile || !online || activeTripIdRef.current || rideActionRef.current ||
+        !negotiatingFor?.id || !requestFeedConnected) return;
+    const actionCity = cityRef.current;
 
     const priceNumber = Number(proposedPrice);
     if (!Number.isFinite(priceNumber) || priceNumber <= 0) {
@@ -694,22 +719,24 @@ export default function DriverPage() {
       return;
     }
 
+    rideActionRef.current = true;
     setSendingOffer(true);
     setError("");
     setSuccess("");
 
     try {
-      const reqRef = ref(db, `rideRequests/${cityRef.current}/${negotiatingFor.id}`);
+      const reqRef = ref(db, `rideRequests/${actionCity}/${negotiatingFor.id}`);
       const fresh = (await get(reqRef)).val();
-      if (!isOpenRideRequest(fresh, cityRef.current, negotiatingFor.id) || fresh.riderId !== negotiatingFor.riderId) {
+      if (!isOpenRideRequest(fresh, actionCity, negotiatingFor.id) || fresh.riderId !== negotiatingFor.riderId) {
         setNegotiatingFor(null);
         throw new Error("This ride is no longer available.");
       }
+      if (cityRef.current !== actionCity || activeTripIdRef.current) throw new Error("Ride availability changed. Please try again.");
       const offerRef = push(ref(db, `rideOffers/${negotiatingFor.id}`));
       await set(offerRef, {
         id: offerRef.key,
         requestId: negotiatingFor.id,
-        city: cityRef.current,
+        city: actionCity,
         driverId: user.uid,
         driverName: profile.fullName || "Driver",
         driverPhone: profile.phone || "",
@@ -717,21 +744,23 @@ export default function DriverPage() {
         plateNumber: profile.plateNumber || "",
         driverPhotoUrl: profile.photoUrl || profile.profilePhotoUrl || "",
         proposedPrice: priceNumber,
-        originalPrice: Number(negotiatingFor.offerPrice || 0),
+        originalPrice: Number(fresh.offerPrice),
         message: proposedMessage.trim(),
         status: "pending",
         createdAt: Date.now(),
       });
 
       // Atomic increment of offersCount
-      await runTransaction(reqRef, (current) => {
-        if (!isOpenRideRequest(current, cityRef.current, negotiatingFor.id)) return;
+      const countResult = await runTransaction(reqRef, (current) => {
+        if (!isOpenRideRequest(current, actionCity, negotiatingFor.id)) return;
         return { ...current, offersCount: Number(current.offersCount || 0) + 1, updatedAt: Date.now() };
       }, { applyLocally: false });
 
+      if (!countResult.committed) throw new Error("This ride is no longer available.");
+
       queueNexrideEvent({
         type: nexrideNotificationTypes.OFFER_SENT,
-        city: cityRef.current,
+        city: actionCity,
         targetUid: negotiatingFor.riderId,
         title: "New driver offer",
         message: `${profile.fullName || "A driver"} sent a $${money(priceNumber)} offer for your ride.`,
@@ -757,11 +786,12 @@ export default function DriverPage() {
       setProposedMessage("");
     } catch (err) {
       console.error("[DriverPage] send offer failed:", err);
-      setError("Failed to send offer.");
+      setError(err?.message || "Failed to send offer.");
     } finally {
+      rideActionRef.current = false;
       setSendingOffer(false);
     }
-  }, [user, profile, negotiatingFor, proposedPrice, proposedMessage, requestFeedConnected]);
+  }, [user, profile, online, negotiatingFor, proposedPrice, proposedMessage, requestFeedConnected]);
 
   /* ---------------------- Trip callbacks ------------------------- */
   const handleTripUpdated = useCallback((trip) => setActiveTrip(trip), []);
@@ -861,7 +891,7 @@ export default function DriverPage() {
 
             <PremiumButton
               onClick={toggleOnline}
-              disabled={savingOnline}
+              disabled={savingOnline || !!workingRequestId || sendingOffer}
               variant={online ? "secondary" : "primary"}
             >
               {savingOnline
@@ -882,12 +912,15 @@ export default function DriverPage() {
               <div className="nx-price-badge">{visibleRequests.length}</div>
             </div>
 
-            {visibleRequests.length === 0 ? (
+            {!requestFeedConnected ? (
+              <ActionCard>
+                <h3 className="nx-card-title">{requestFeedError ? "Unable to load rides" : "Connecting to live requests"}</h3>
+                <p className="nx-sheet-copy">{requestFeedError ? "Check your connection or reopen NEXRIDE." : "Waiting for a live connection. Cached requests are hidden."}</p>
+              </ActionCard>
+            ) : visibleRequests.length === 0 ? (
               <ActionCard>
                 <h3 className="nx-card-title">No open rides yet</h3>
-                <p className="nx-sheet-copy">
-                  Stay online. New requests will appear here and on your map.
-                </p>
+                <p className="nx-sheet-copy">New requests will appear here and on your map.</p>
               </ActionCard>
             ) : (
               visibleRequests.map((item) => (
@@ -897,7 +930,7 @@ export default function DriverPage() {
                 >
                   <div className="nx-offer-top">
                     <div className="nx-driver-avatar">
-                      ${Number(item.offerPrice || 0).toFixed(0)}
+                      ${money(item.offerPrice)}
                     </div>
                     <div className="nx-offer-mid">
                       <h3 className="nx-card-title">
@@ -909,7 +942,7 @@ export default function DriverPage() {
                         passenger{Number(item.people || 1) === 1 ? "" : "s"}
                       </p>
                     </div>
-                    <div className="nx-status-pill">viewed</div>
+                    <div className="nx-status-pill">open</div>
                   </div>
 
                   <div className="nx-map-metrics nx-request-metrics">
@@ -961,7 +994,7 @@ export default function DriverPage() {
                       <div className="nx-button-grid two">
                         <PremiumButton
                           onClick={sendNegotiation}
-                          disabled={sendingOffer}
+                          disabled={sendingOffer || !!workingRequestId}
                           loading={sendingOffer}
                         >
                           Send offer
@@ -969,6 +1002,7 @@ export default function DriverPage() {
                         <PremiumButton
                           variant="ghost"
                           onClick={() => setNegotiatingFor(null)}
+                          disabled={sendingOffer}
                         >
                           Cancel
                         </PremiumButton>
@@ -978,13 +1012,14 @@ export default function DriverPage() {
                     <div className="nx-button-grid two">
                       <PremiumButton
                         onClick={() => acceptRequest(item)}
-                        disabled={workingRequestId === item.id}
+                        disabled={!!workingRequestId || sendingOffer}
                         loading={workingRequestId === item.id}
                       >
                         {`Accept $${money(item.offerPrice)}`}
                       </PremiumButton>
                       <PremiumButton
                         variant="secondary"
+                        disabled={!!workingRequestId || sendingOffer}
                         onClick={() => openNegotiate(item)}
                       >
                         Counter offer
